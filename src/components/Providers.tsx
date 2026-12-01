@@ -1,0 +1,202 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { BigButton } from "@/components/ui/BigButton";
+import type { Friend } from "@/data/demo";
+import { app, cooldownLeftSec, reachedDailyLimit, rollDay, setMatchContext, ui, type Gate } from "@/lib/appState";
+import { MAX_MATCHES_PER_DAY, INVITE_TIMEOUT_SECONDS } from "@/lib/limits";
+import { play, unlockSound } from "@/lib/sound";
+
+/** 整站共用：日期換了歸零、收到邀請的全螢幕通知、配對前檢查 */
+export function Providers({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    rollDay();
+  }, []);
+  return (
+    <>
+      {children}
+      <PreMatchModal />
+      <InviteOverlay />
+    </>
+  );
+}
+
+function Fullscreen({ children, label }: { children: ReactNode; label: string }) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-bg/95 p-6"
+    >
+      <div className="flex w-full max-w-2xl flex-col items-center gap-8 rounded-3xl border-[3px] border-primary bg-card p-10 text-center">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** 收到邀請：全螢幕 + 提示音，30 秒內回應 */
+function InviteOverlay() {
+  const invite = ui.use().incomingInvite;
+  return invite ? <InviteCard key={invite.id} invite={invite} /> : null;
+}
+
+function InviteCard({ invite }: { invite: Friend }) {
+  const [left, setLeft] = useState(INVITE_TIMEOUT_SECONDS);
+
+  useEffect(() => {
+    play("invite");
+    const beep = setInterval(() => play("invite"), 3000);
+    const tick = setInterval(
+      () =>
+        setLeft((n) => {
+          if (n <= 1) ui.set({ incomingInvite: null }); // 逾時：當作現在不方便
+          return n - 1;
+        }),
+      1000,
+    );
+    return () => {
+      clearInterval(beep);
+      clearInterval(tick);
+    };
+  }, []);
+
+  return (
+    <Fullscreen label="收到邀請">
+      <p className="text-[40px] font-bold leading-tight">{invite.nickname} 邀請您一起運動</p>
+      <p className="text-[28px]" role="timer">
+        還有 {Math.max(left, 0)} 秒可以回覆
+      </p>
+      <div className="flex w-full flex-col gap-4">
+        <BigButton
+          size="main"
+          fullWidth
+          onClick={() => {
+            unlockSound();
+            ui.set({ incomingInvite: null, gate: { kind: "accept", friend: invite } });
+          }}
+        >
+          接受
+        </BigButton>
+        <BigButton variant="secondary" fullWidth onClick={() => ui.set({ incomingInvite: null })}>
+          現在不方便
+        </BigButton>
+      </div>
+    </Fullscreen>
+  );
+}
+
+/**
+ * 配對前檢查（發出邀請、隨機配對、接受邀請都會先經過這裡）：
+ * ① 今天是否已運動 2 場 ② 距離上一場是否休息滿 5 分鐘 ③ 再問一次身體狀況
+ */
+function PreMatchModal() {
+  const gate = ui.use().gate;
+  // 視窗打開才建立，所以不會在伺服器端預先渲染時讀到現在時間
+  return gate ? <GateDialog key={`${gate.kind}-${gate.friend?.id ?? ""}`} gate={gate} /> : null;
+}
+
+function GateDialog({ gate }: { gate: NonNullable<Gate> }) {
+  const router = useRouter();
+  const s = app.use();
+  const [now, setNow] = useState(() => Date.now());
+  const [refused, setRefused] = useState(false);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const close = () => ui.set({ gate: null });
+
+  if (reachedDailyLimit(s)) {
+    return (
+      <Fullscreen label="今天運動夠了">
+        <p className="text-[40px] font-bold leading-tight">今天運動夠了</p>
+        <p className="text-[28px]">今天已經運動 {MAX_MATCHES_PER_DAY} 場了，明天再來吧。</p>
+        <p className="text-[24px] text-muted">您還是可以看好友和排行榜。</p>
+        <BigButton size="main" fullWidth onClick={close}>
+          好
+        </BigButton>
+      </Fullscreen>
+    );
+  }
+
+  const cd = cooldownLeftSec(s, now);
+  if (cd > 0) {
+    const mm = String(Math.floor(cd / 60)).padStart(2, "0");
+    const ss = String(cd % 60).padStart(2, "0");
+    return (
+      <Fullscreen label="再休息一下">
+        <p className="text-[40px] font-bold leading-tight">再休息一下</p>
+        <p className="text-[72px] font-bold text-primary" role="timer">
+          {mm}:{ss}
+        </p>
+        <p className="text-[28px]">兩場之間要休息 5 分鐘，時間到了就能繼續。</p>
+        <BigButton size="main" fullWidth onClick={close}>
+          好，我先休息
+        </BigButton>
+      </Fullscreen>
+    );
+  }
+
+  if (refused) {
+    return (
+      <Fullscreen label="先休息一下">
+        <p className="text-[40px] font-bold leading-tight">先休息一下</p>
+        <p className="text-[28px]">身體不舒服就好好休息，今天不用勉強。</p>
+        <p className="text-[24px] text-muted">對方會收到「現在不方便」。</p>
+        <BigButton
+          size="main"
+          fullWidth
+          onClick={() => {
+            close();
+            router.push("/check/rest");
+          }}
+        >
+          好
+        </BigButton>
+      </Fullscreen>
+    );
+  }
+
+  const proceed = () => {
+    close();
+    if (gate.kind === "random") router.push("/invite/random");
+    else if (gate.kind === "direct" && gate.friend) {
+      setMatchContext(gate.friend.nickname, true);
+      router.push(`/invite/${gate.friend.id}`);
+    } else if (gate.kind === "accept" && gate.friend) {
+      setMatchContext(gate.friend.nickname, false);
+      router.push("/match/demo/camera");
+    }
+  };
+
+  return (
+    <Fullscreen label="現在身體狀況">
+      <p className="text-[40px] font-bold leading-tight">現在身體狀況如何？</p>
+      <p className="text-[24px] text-muted">沒有頭暈、胸悶、喘，也沒有哪裡痛，就選「還可以」。</p>
+      <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
+        <BigButton size="main" fullWidth onClick={proceed}>
+          還可以
+        </BigButton>
+        <BigButton
+          size="main"
+          variant="danger"
+          fullWidth
+          onClick={() => {
+            app.set({ feeling: "bad" });
+            setRefused(true);
+          }}
+        >
+          不行了
+        </BigButton>
+      </div>
+      <BigButton variant="secondary" onClick={close}>
+        取消
+      </BigButton>
+    </Fullscreen>
+  );
+}

@@ -2,28 +2,40 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
+import { PREVIEW_KEY } from "@/lib/previewAuth";
 import type { Profile } from "@/types";
 
 export type ProfileState =
   | { status: "loading" }
-  | { status: "no-config" } // 還沒設定 Supabase
   | { status: "no-identity" } // 這台裝置還沒有身分（要輸入暱稱）
   | { status: "ready"; profile: Profile }
   | { status: "error"; message: string };
 
+/** 還沒設定 Supabase 時的預覽模式：身分只存在這個瀏覽器（見 previewAuth.ts） */
+export const isPreview = !isSupabaseConfigured;
+
 /** 讀取這台裝置的身分與個人資料 */
 export function useProfile(): ProfileState & { reload: () => void } {
-  const [state, setState] = useState<ProfileState>(
-    isSupabaseConfigured ? { status: "loading" } : { status: "no-config" },
-  );
+  const [state, setState] = useState<ProfileState>({ status: "loading" });
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    const supabase = getSupabase();
-    if (!supabase) return;
     let cancelled = false;
+    const supabase = getSupabase();
 
     (async () => {
+      if (!supabase) {
+        let raw: string | null = null;
+        try {
+          raw = window.localStorage.getItem(PREVIEW_KEY);
+        } catch {
+          /* ignore */
+        }
+        if (!cancelled) {
+          setState(raw ? { status: "ready", profile: JSON.parse(raw) as Profile } : { status: "no-identity" });
+        }
+        return;
+      }
       const { data: sessionData } = await supabase.auth.getSession();
       const session = sessionData.session;
       if (!session) {

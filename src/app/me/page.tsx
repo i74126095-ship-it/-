@@ -2,9 +2,10 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ConfigMissing } from "@/components/ConfigMissing";
 import { MyCode } from "@/components/friends/MyCode";
+import { ShareInvite } from "@/components/friends/ShareInvite";
 import { BigButton } from "@/components/ui/BigButton";
+import { Loading } from "@/components/ui/Loading";
 import { PageShell } from "@/components/ui/PageShell";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { useProfile } from "@/lib/useProfile";
@@ -18,18 +19,12 @@ export default function MyCodePage() {
     if (state.status === "no-identity") router.replace("/welcome");
   }, [state.status, router]);
 
-  if (state.status === "no-config") return <ConfigMissing />;
-  if (state.status !== "ready") {
-    return (
-      <PageShell>
-        <p className="text-[28px]">載入中，請稍等…</p>
-      </PageShell>
-    );
-  }
+  if (state.status !== "ready") return <Loading />;
   return (
     <PageShell>
       <PageTitle title="我的好友碼" />
       <MyCode profile={state.profile} />
+      <ShareInvite profile={state.profile} />
       <BigButton href="/" size="main" fullWidth>
         回首頁
       </BigButton>
