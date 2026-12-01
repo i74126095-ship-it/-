@@ -51,7 +51,12 @@ export default function SettingsPage() {
           <p className="text-[24px]">
             好友碼：<span className="font-bold">{profile.profile.friend_code}</span>
           </p>
-          <p className="mt-2 text-[24px] text-muted">換手機或平板時，用「好友碼 + 6 位數密碼」登入。密碼忘記了無法找回，請抄在家裡看得到的地方。</p>
+          <p className="mt-2 text-[24px] text-muted">不用密碼。想換手機或平板時，在這台按下面的按鈕，產生臨時密碼。</p>
+          <div className="mt-3">
+            <BigButton href="/pair" variant="secondary" fullWidth>
+              我要在另一台裝置使用
+            </BigButton>
+          </div>
         </Card>
       )}
       <BigButton href="/privacy" variant="secondary" fullWidth>

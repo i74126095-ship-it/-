@@ -25,6 +25,9 @@ export default function MyCodePage() {
       <PageTitle title="我的好友碼" />
       <MyCode profile={state.profile} />
       <ShareInvite profile={state.profile} />
+      <BigButton href="/pair" variant="secondary" fullWidth>
+        我要在另一台裝置使用
+      </BigButton>
       <BigButton href="/" size="main" fullWidth>
         回首頁
       </BigButton>

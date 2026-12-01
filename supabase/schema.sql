@@ -79,6 +79,18 @@ create table if not exists public.daily_checks (
 
 alter table public.daily_checks add column if not exists locked_until timestamptz;
 
+-- 換裝置用的臨時密碼：6 位數、10 分鐘過期、只能用一次，只存雜湊。
+-- 只有伺服器（service role）能讀寫，使用者端完全不能碰（下面不開任何權限）。
+create table if not exists public.pair_codes (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references public.profiles (id) on delete cascade,
+  code_hash  text not null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  used_at    timestamptz
+);
+create index if not exists pair_codes_active_idx on public.pair_codes (code_hash) where used_at is null;
+
 create table if not exists public.badges (
   user_id   uuid not null references public.profiles (id) on delete cascade,
   badge_id  text not null,
@@ -96,9 +108,10 @@ alter table public.matches      enable row level security;
 alter table public.rounds       enable row level security;
 alter table public.daily_checks enable row level security;
 alter table public.badges       enable row level security;
+alter table public.pair_codes   enable row level security;  -- 沒有任何 policy：只有 service role 能用
 
 revoke all on public.profiles, public.friendships, public.invitations, public.matches,
-              public.rounds, public.daily_checks, public.badges from anon, authenticated;
+              public.rounds, public.daily_checks, public.badges, public.pair_codes from anon, authenticated;
 
 grant select                         on public.profiles     to authenticated;
 grant update (nickname)              on public.profiles     to authenticated;

@@ -7,7 +7,7 @@ import { PageShell } from "@/components/ui/PageShell";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { useProfile } from "@/lib/useProfile";
 
-/** 開始畫面：第一次來，還是以前註冊過（換了手機或平板） */
+/** 開始畫面：第一次來，還是已經在別的手機、平板用過了 */
 export default function WelcomePage() {
   const state = useProfile();
   const router = useRouter();
@@ -25,9 +25,9 @@ export default function WelcomePage() {
           我是第一次來
         </BigButton>
         <BigButton href="/welcome/login" size="main" variant="secondary" fullWidth>
-          我以前註冊過
+          我已經在別的裝置用過了
         </BigButton>
-        <p className="text-[24px] text-muted">換了手機或平板，也請選「我以前註冊過」，用好友碼和密碼登入。</p>
+        <p className="text-[24px] text-muted">想換到新的手機或平板，請選第二個，再照畫面輸入「臨時密碼」。</p>
       </div>
     </PageShell>
   );

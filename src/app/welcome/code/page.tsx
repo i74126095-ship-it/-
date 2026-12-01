@@ -25,10 +25,9 @@ export default function WelcomeCodePage() {
       <PageTitle title="建立好了" subtitle="這是您專屬的好友碼。" />
       <MyCode profile={state.profile} />
       <Card tone="warn">
-        <p className="mb-1 text-[28px] font-bold">請抄下來</p>
+        <p className="mb-1 text-[28px] font-bold">以後想換手機或平板</p>
         <p className="text-[24px]">
-          好友碼 <span className="font-bold">{state.profile.friend_code}</span>，加上剛才設的 6 位數密碼。
-          換手機或平板時，要用這兩個才能登入。
+          請先在這台按「我要在另一台裝置使用」，會有一組臨時密碼，到新裝置輸入就好。請不要把這台的資料清掉。
         </p>
       </Card>
       <BigButton href="/check" size="main" fullWidth>
