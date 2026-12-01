@@ -6,22 +6,29 @@ import { BigButton } from "@/components/ui/BigButton";
 import { Loading } from "@/components/ui/Loading";
 import { PageShell } from "@/components/ui/PageShell";
 import { PageTitle } from "@/components/ui/PageTitle";
-import { app, markFeelingAsked } from "@/lib/appState";
+import { app, lockUntilNextReset, markFeelingAsked, useLocked } from "@/lib/appState";
 import { useProfile } from "@/lib/useProfile";
 
 /** 登入總評估：一打開網站就問今天身體狀況 */
 export default function CheckPage() {
   const state = useProfile();
   const router = useRouter();
+  const locked = useLocked();
 
   useEffect(() => {
     if (state.status === "no-identity") router.replace("/welcome");
-  }, [state.status, router]);
+    // 還在休息時間：不用再問，直接顯示「今天先休息」
+    else if (state.status === "ready" && locked) {
+      markFeelingAsked();
+      router.replace("/check/rest");
+    }
+  }, [state.status, router, locked]);
 
   if (state.status !== "ready") return <Loading />;
 
   const answer = (feeling: "ok" | "bad") => {
-    app.set({ feeling });
+    if (feeling === "bad") lockUntilNextReset();
+    else app.set({ feeling });
     markFeelingAsked();
     if (feeling === "bad") router.push("/check/rest");
     // 還可以：今天還沒評估動作等級就先評估，否則直接進首頁

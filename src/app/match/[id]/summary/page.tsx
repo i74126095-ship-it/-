@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ResetTime } from "@/components/ResetTime";
 import { BigButton } from "@/components/ui/BigButton";
 import { Card } from "@/components/ui/Card";
 import { Loading } from "@/components/ui/Loading";
@@ -43,6 +44,14 @@ function Summary() {
         title={result.stopped ? "今天先到這裡" : "這一場結束了"}
         subtitle={result.stopped ? "身體最重要，辛苦了。" : "您做得很棒！"}
       />
+      {result.stopped && (
+        <Card tone="warn">
+          <p className="text-[28px] font-bold">今天先休息</p>
+          <p className="text-[24px]">
+            要到 <ResetTime /> 才能再連線。
+          </p>
+        </Card>
+      )}
       <Card tone="primary">
         <div className="grid grid-cols-2 gap-4 text-center">
           <div>

@@ -52,5 +52,5 @@ export function createStore<T extends object>(initial: T, persistKey?: string) {
     listeners.forEach((l) => l());
   };
   const use = () => useSyncExternalStore(subscribe, get, () => initial);
-  return { get, set, reset, use };
+  return { get, set, reset, use, subscribe };
 }

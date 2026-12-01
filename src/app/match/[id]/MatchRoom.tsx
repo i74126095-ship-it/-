@@ -3,13 +3,14 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MovePicker } from "@/components/match/MovePicker";
+import { ResetTime } from "@/components/ResetTime";
 import { MovePicture } from "@/components/match/MovePicture";
 import { BigButton } from "@/components/ui/BigButton";
 import { CameraView } from "@/components/ui/CameraView";
 import { Card } from "@/components/ui/Card";
 import { Loading } from "@/components/ui/Loading";
 import { MOVES, getMove, type Level } from "@/data/moves";
-import { app, getMatchContext } from "@/lib/appState";
+import { app, getMatchContext, lockUntilNextReset } from "@/lib/appState";
 import {
   type GameState,
   TOTAL_ROUNDS,
@@ -205,12 +206,16 @@ function Room() {
               size={shouldRestToday(dailyPresses) ? "main" : "normal"}
               fullWidth
               onClick={() => {
-                if (shouldRestToday(dailyPresses)) app.set({ feeling: "bad" });
+                // 結束今天的運動：回首頁後連線功能關閉，到隔天早上 5:00 才恢復
+                lockUntilNextReset();
                 dispatch({ type: "END_DAY" });
               }}
             >
               結束今天的運動
             </BigButton>
+            <p className="text-[24px] text-muted">
+              按「結束今天的運動」會回到首頁，要到 <ResetTime /> 才能再連線。
+            </p>
           </div>
         </div>
       )}

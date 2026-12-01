@@ -3,15 +3,24 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { BigButton } from "@/components/ui/BigButton";
+import { ResetTime } from "@/components/ResetTime";
 import type { Friend } from "@/data/demo";
-import { app, cooldownLeftSec, reachedDailyLimit, rollDay, setMatchContext, ui, type Gate } from "@/lib/appState";
+import { app, cooldownLeftSec, lockUntilNextReset, reachedDailyLimit, rollDay, setMatchContext, ui, type Gate } from "@/lib/appState";
 import { MAX_MATCHES_PER_DAY, INVITE_TIMEOUT_SECONDS } from "@/lib/limits";
 import { play, unlockSound } from "@/lib/sound";
 
 /** 整站共用：日期換了歸零、收到邀請的全螢幕通知、配對前檢查 */
 export function Providers({ children }: { children: ReactNode }) {
+  // 一打開就檢查是否換天；開著不關也要在早上 5:00 自動換天、解除休息
   useEffect(() => {
     rollDay();
+    const t = setInterval(rollDay, 30_000);
+    const onVisible = () => document.visibilityState === "visible" && rollDay();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
   return (
     <>
@@ -115,7 +124,7 @@ function GateDialog({ gate }: { gate: NonNullable<Gate> }) {
     return (
       <Fullscreen label="今天運動夠了">
         <p className="text-[40px] font-bold leading-tight">今天運動夠了</p>
-        <p className="text-[28px]">今天已經運動 {MAX_MATCHES_PER_DAY} 場了，明天再來吧。</p>
+        <p className="text-[28px]">今天已經運動 {MAX_MATCHES_PER_DAY} 場了，<ResetTime /> 之後再來吧。</p>
         <p className="text-[24px] text-muted">您還是可以看好友和排行榜。</p>
         <BigButton size="main" fullWidth onClick={close}>
           好
@@ -147,6 +156,7 @@ function GateDialog({ gate }: { gate: NonNullable<Gate> }) {
       <Fullscreen label="先休息一下">
         <p className="text-[40px] font-bold leading-tight">先休息一下</p>
         <p className="text-[28px]">身體不舒服就好好休息，今天不用勉強。</p>
+        <p className="text-[24px]">要到 <ResetTime /> 才能再連線。</p>
         <p className="text-[24px] text-muted">對方會收到「現在不方便」。</p>
         <BigButton
           size="main"
@@ -187,7 +197,7 @@ function GateDialog({ gate }: { gate: NonNullable<Gate> }) {
           variant="danger"
           fullWidth
           onClick={() => {
-            app.set({ feeling: "bad" });
+            lockUntilNextReset();
             setRefused(true);
           }}
         >

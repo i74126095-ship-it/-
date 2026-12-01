@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { ResetTime } from "@/components/ResetTime";
 import { BigButton } from "@/components/ui/BigButton";
 import { Card } from "@/components/ui/Card";
 import { Loading } from "@/components/ui/Loading";
@@ -9,7 +10,7 @@ import { PageShell } from "@/components/ui/PageShell";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { StatusTag } from "@/components/ui/StatusTag";
 import { BADGES, DEMO_FRIENDS, type Friend } from "@/data/demo";
-import { app, feelingAsked, reachedDailyLimit, ui } from "@/lib/appState";
+import { app, feelingAsked, reachedDailyLimit, ui, useLocked } from "@/lib/appState";
 import { MAX_MATCHES_PER_DAY } from "@/lib/limits";
 import { unlockSound } from "@/lib/sound";
 import { useProfile } from "@/lib/useProfile";
@@ -31,12 +32,14 @@ export default function HomePage() {
   const state = useProfile();
   const router = useRouter();
   const s = app.use();
+  const locked = useLocked();
 
   useEffect(() => {
     if (state.status === "no-identity") router.replace("/welcome");
     // 每次打開網站，先問「今天身體狀況如何？」
     else if (state.status === "ready" && !feelingAsked()) router.replace("/check");
-  }, [state.status, router]);
+    // s.dayKey 改變 = 早上 5:00 換天了，要重新問身體狀況
+  }, [state.status, router, s.dayKey]);
 
   if (state.status === "error") {
     return (
@@ -48,7 +51,7 @@ export default function HomePage() {
   }
   if (state.status !== "ready") return <Loading />;
 
-  const resting = s.feeling === "bad";
+  const resting = locked;
   const limitReached = reachedDailyLimit(s);
   const friends: Friend[] = [...DEMO_FRIENDS, ...s.extraFriends];
   const onlineFriends = friends.filter((f) => f.status === "online");
@@ -59,12 +62,14 @@ export default function HomePage() {
 
   return (
     <PageShell demo wide>
-      <PageTitle title={`${state.profile.nickname}，您好`} subtitle="今天也一起動一動吧。" />
+      <PageTitle title={`${state.profile.nickname}，您好`} subtitle={resting ? "請好好休息。" : "今天也一起動一動吧。"} />
 
       {resting && (
         <Card tone="warn">
           <p className="text-[28px] font-bold">今天先休息</p>
-          <p className="text-[24px]">您今天身體不太舒服，所以不能配對。還是可以看好友和排行榜。</p>
+          <p className="text-[24px]">
+            您身體不太舒服，所以不能連線，要到 <ResetTime /> 才能再連線。還是可以看好友和排行榜。
+          </p>
         </Card>
       )}
 
@@ -74,7 +79,7 @@ export default function HomePage() {
             隨機配對
           </BigButton>
           {limitReached && !resting && (
-            <p className="text-[24px] text-muted">今天已經運動 {MAX_MATCHES_PER_DAY} 場了，明天再來吧。</p>
+            <p className="text-[24px] text-muted">今天已經運動 {MAX_MATCHES_PER_DAY} 場了，<ResetTime /> 之後再來吧。</p>
           )}
 
           <Card>

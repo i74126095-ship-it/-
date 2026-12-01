@@ -69,12 +69,15 @@ create index if not exists rounds_performer_idx on public.rounds (performer_id, 
 -- 每天一筆：總評估結果與今日等級（max_level：0 = 休息、1 坐姿、2 扶椅站姿、3 平衡）
 create table if not exists public.daily_checks (
   user_id          uuid not null references public.profiles (id) on delete cascade,
-  check_date       date not null,   -- 台灣日期
+  check_date       date not null,   -- 台灣日期（早上 5:00 換天，不是午夜）
   feeling          text not null check (feeling in ('ok', 'bad')),
   max_level        int  not null check (max_level between 0 and 3),
   discomfort_count int  not null default 0 check (discomfort_count >= 0),  -- 當天按「不舒服」的次數
+  locked_until     timestamptz,     -- 休息到什麼時候：選「不行了」或「結束今天的運動」後，到隔天早上 5:00；沒到之前不能連線
   primary key (user_id, check_date)
 );
+
+alter table public.daily_checks add column if not exists locked_until timestamptz;
 
 create table if not exists public.badges (
   user_id   uuid not null references public.profiles (id) on delete cascade,

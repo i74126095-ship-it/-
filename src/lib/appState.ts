@@ -1,12 +1,13 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
+import { dayKeyAt, nextResetAt } from "@/lib/day";
 import { MAX_MATCHES_PER_DAY, REST_BETWEEN_MATCHES_MIN } from "@/lib/limits";
 import { createStore } from "@/lib/store";
 import type { Friend } from "@/data/demo";
 
-/** 台灣日期，例如 2026-12-01 */
-export const todayKey = () =>
-  new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
+/** 今天是哪一天（台灣時間早上 5:00 才換天），例如 2026-12-01 */
+export const todayKey = () => dayKeyAt(Date.now());
 
 export type AppState = {
   soundOn: boolean;
@@ -18,6 +19,8 @@ export type AppState = {
   discomfortToday: number;
   /** 不分日 */
   lastMatchEndedAt: number | null;
+  /** 休息到什麼時候（毫秒時間）：選「不行了」或「結束今天的運動」後，到隔天早上 5:00。時間沒到之前不能連線，重新打開網站也一樣。 */
+  lockedUntil: number | null;
   extraFriends: Friend[];
   streak: number;
   weekScore: number;
@@ -34,6 +37,7 @@ export const INITIAL_APP: AppState = {
   matchesToday: 0,
   discomfortToday: 0,
   lastMatchEndedAt: null,
+  lockedUntil: null,
   extraFriends: [],
   streak: 2,
   weekScore: 38,
@@ -44,12 +48,35 @@ export const INITIAL_APP: AppState = {
 
 export const app = createStore<AppState>(INITIAL_APP, "senior-app-v1");
 
-/** 日期換了就把每日欄位歸零 */
+/** 換天了（早上 5:00）就把每日欄位歸零：場數、身體狀況、等級、不舒服次數，休息模式也在這時解除 */
 export function rollDay() {
+  // 休息時間到了（早上 5:00）就解除
+  const until = app.get().lockedUntil;
+  if (until !== null && Date.now() >= until) app.set({ lockedUntil: null });
   const today = todayKey();
-  if (app.get().dayKey !== today) {
+  const prev = app.get().dayKey;
+  if (prev !== today) {
     app.set({ dayKey: today, feeling: null, level: 0, matchesToday: 0, discomfortToday: 0 });
+    // 新的一天要重新問「今天身體狀況如何？」
+    if (prev !== null) clearFeelingAsked();
   }
+}
+
+/** 開始休息：連線功能關閉，到隔天早上 5:00 才恢復 */
+export function lockUntilNextReset() {
+  app.set({ feeling: "bad", lockedUntil: nextResetAt(Date.now()) });
+}
+
+/** 現在是不是休息中（連線功能關閉） */
+export function useLocked() {
+  return useSyncExternalStore(
+    app.subscribe,
+    () => {
+      const until = app.get().lockedUntil;
+      return until !== null && Date.now() < until;
+    },
+    () => false,
+  );
 }
 
 /** 兩場之間還要休息幾秒（0 = 可以了） */
@@ -75,6 +102,13 @@ export const feelingAsked = () => {
     return window.sessionStorage.getItem(ASKED) === "1";
   } catch {
     return true;
+  }
+};
+export const clearFeelingAsked = () => {
+  try {
+    window.sessionStorage.removeItem(ASKED);
+  } catch {
+    /* ignore */
   }
 };
 export const markFeelingAsked = () => {

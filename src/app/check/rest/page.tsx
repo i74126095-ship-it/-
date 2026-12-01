@@ -1,5 +1,6 @@
 "use client";
 
+import { ResetTime } from "@/components/ResetTime";
 import { BigButton } from "@/components/ui/BigButton";
 import { Card } from "@/components/ui/Card";
 import { PageShell } from "@/components/ui/PageShell";
@@ -13,6 +14,9 @@ export default function RestPage() {
       <Card tone="warn">
         <p className="text-[32px] font-bold">請告訴家人</p>
         <p className="text-[28px]">請跟家人說您今天身體不太舒服。如果一直不舒服，請找家人陪您去看醫生。</p>
+        <p className="mt-2 text-[28px]">
+          要到 <ResetTime /> 才能再連線。
+        </p>
       </Card>
       <Card>
         <p className="mb-2 text-[28px] font-bold">今天還可以做的事</p>
