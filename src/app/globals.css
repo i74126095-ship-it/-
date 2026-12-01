@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+/* 配色取自規格第 3 節；整站只做淺色版，維持高對比 */
+:root {
+  --bg: #f4f6f2;
+  --fg: #1e2a24;
+  --muted: #4a5a52;
+  --card: #ffffff;
+  --line: #b9c5bd;
+  --primary: #1f7a4d;
+  --accent: #b4430b;
+  --friend: #1d4ed8;
+  --danger: #c62d12;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-accent: var(--accent);
+  --color-friend: var(--friend);
+  --color-danger: var(--danger);
+  --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+
+/* 內文至少 24px */
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 24px;
+  line-height: 1.6;
+}
+
+/* 鍵盤操作時要看得到焦點 */
+:focus-visible {
+  outline: 4px solid var(--friend);
+  outline-offset: 3px;
+}
