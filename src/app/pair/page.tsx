@@ -7,7 +7,8 @@ import { Card } from "@/components/ui/Card";
 import { Loading } from "@/components/ui/Loading";
 import { PageShell } from "@/components/ui/PageShell";
 import { PageTitle } from "@/components/ui/PageTitle";
-import { createPairCode, PAIR_VALID_MS } from "@/lib/previewAuth";
+import { authErrorText, createPairCodeAny } from "@/lib/auth";
+import { PAIR_VALID_MS } from "@/lib/pairRules";
 import { useProfile } from "@/lib/useProfile";
 
 const mmss = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
@@ -48,6 +49,18 @@ export default function PairPage() {
   const state = useProfile();
   const router = useRouter();
   const [pair, setPair] = useState<{ code: string; expiresAt: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const generate = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    const r = await createPairCodeAny();
+    setBusy(false);
+    if ("error" in r) return setError(authErrorText(r.error));
+    setPair(r);
+  };
 
   useEffect(() => {
     if (state.status === "no-identity") router.replace("/welcome");
@@ -59,11 +72,16 @@ export default function PairPage() {
     <PageShell backHref="/">
       <PageTitle title="在另一台裝置使用" subtitle="按下按鈕，會出現一組臨時密碼。" />
       {!pair ? (
-        <BigButton size="main" fullWidth onClick={() => setPair(createPairCode())}>
-          產生臨時密碼
+        <BigButton size="main" fullWidth disabled={busy} onClick={generate}>
+          {busy ? "產生中，請稍等…" : "產生臨時密碼"}
         </BigButton>
       ) : (
-        <CodeCard key={pair.code} code={pair.code} expiresAt={pair.expiresAt} onRegenerate={() => setPair(createPairCode())} />
+        <CodeCard key={pair.code} code={pair.code} expiresAt={pair.expiresAt} onRegenerate={generate} />
+      )}
+      {error && (
+        <p role="alert" className="text-center text-[24px] font-bold text-danger">
+          ⚠ {error}
+        </p>
       )}
       <Card>
         <p className="mb-2 text-[28px] font-bold">接下來這樣做：</p>

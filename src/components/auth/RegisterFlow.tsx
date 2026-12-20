@@ -7,19 +7,26 @@ import { BigInput } from "@/components/ui/BigInput";
 import { PageTitle } from "@/components/ui/PageTitle";
 import type { Friend } from "@/data/demo";
 import { app } from "@/lib/appState";
-import { registerPreview } from "@/lib/previewAuth";
+import { authErrorText, registerAccount } from "@/lib/auth";
 
 /** 第一次使用：只要輸入暱稱，不用設密碼。從朋友的邀請連結進來時，完成後自動成為好友。 */
 export function RegisterFlow({ inviter }: { inviter?: Friend }) {
   const router = useRouter();
   const [nickname, setNickname] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const submit = () => {
+  const submit = async () => {
+    if (busy) return;
     const name = nickname.trim();
     if (name.length < 1) return setError("請輸入暱稱，朋友才認得出您。");
     if (name.length > 12) return setError("暱稱最多 12 個字，請縮短一點。");
-    registerPreview(name);
+    setBusy(true);
+    const r = await registerAccount(name);
+    if (!r.ok) {
+      setBusy(false);
+      return setError(authErrorText(r.error));
+    }
     if (inviter) app.set((s) => ({ extraFriends: [...s.extraFriends, inviter] }));
     router.push("/welcome/code");
   };
@@ -47,8 +54,8 @@ export function RegisterFlow({ inviter }: { inviter?: Friend }) {
         error={error}
         autoFocus
       />
-      <BigButton type="submit" size="main" fullWidth>
-        完成
+      <BigButton type="submit" size="main" fullWidth disabled={busy}>
+        {busy ? "建立中，請稍等…" : "完成"}
       </BigButton>
     </form>
   );

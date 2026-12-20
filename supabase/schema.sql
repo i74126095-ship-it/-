@@ -99,7 +99,7 @@ create table if not exists public.badges (
 );
 
 -- ───────────────────────── 權限 ─────────────────────────
--- 匿名登入的使用者在資料庫裡的角色是 authenticated；anon（沒登入）一律不能碰。
+-- 登入後的使用者在資料庫裡的角色是 authenticated；anon（沒登入）一律不能碰。
 
 alter table public.profiles     enable row level security;
 alter table public.friendships  enable row level security;
@@ -266,3 +266,17 @@ begin
   end if;
 end;
 $$;
+
+-- ───────────────────────── 登入防護 ─────────────────────────
+-- 記錄「註冊」與「輸入臨時密碼失敗」的次數，用來限制同一個網路短時間內試太多次。
+-- 只存雜湊過的 IP，不存真正的 IP。只有伺服器（service role）能讀寫。
+create table if not exists public.auth_attempts (
+  id         bigint generated always as identity primary key,
+  kind       text not null check (kind in ('register', 'pair_fail')),
+  ip_hash    text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists auth_attempts_lookup_idx on public.auth_attempts (kind, ip_hash, created_at);
+alter table public.auth_attempts enable row level security;  -- 沒有任何 policy：只有 service role 能用
+revoke all on public.auth_attempts from anon, authenticated;
+revoke all on public.pair_codes from anon, authenticated;
