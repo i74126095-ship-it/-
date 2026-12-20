@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { BigButton } from "@/components/ui/BigButton";
 import { Card } from "@/components/ui/Card";
@@ -10,7 +10,10 @@ import { PageTitle } from "@/components/ui/PageTitle";
 import { DEMO_FRIENDS, type Friend } from "@/data/demo";
 import { app, setMatchContext } from "@/lib/appState";
 import { INVITE_TIMEOUT_SECONDS } from "@/lib/limits";
+import { useFriends } from "@/lib/friends";
+import { answerInvite, sendInvite, watchInvite } from "@/lib/invites";
 import { useMounted } from "@/lib/useMounted";
+import { isPreview } from "@/lib/useProfile";
 
 type Wait = {
   friend: Friend | null;
@@ -54,7 +57,8 @@ function decline(id: string, w: Wait): Wait {
 /** 等待對方回應：30 秒倒數，可取消。隨機配對被拒絕或逾時會換下一位。 */
 export function Waiting() {
   const mounted = useMounted();
-  return mounted ? <WaitingInner /> : <Loading />;
+  if (!mounted) return <Loading />;
+  return isPreview ? <WaitingInner /> : <RealWaiting />;
 }
 
 function WaitingInner() {
@@ -131,6 +135,136 @@ function WaitingInner() {
           </BigButton>
         </div>
       </Card>
+    </PageShell>
+  );
+}
+
+/** 真的邀請：伺服器記錄邀請，對方所有裝置都會跳出通知；對方接受後雙方進同一個視訊房間 */
+function RealWaiting() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const { friends } = useFriends();
+  const [friend, setFriend] = useState<Friend | null>(null);
+  const [inviteId, setInviteId] = useState<string | null>(null);
+  const [left, setLeft] = useState(INVITE_TIMEOUT_SECONDS);
+  const [notice, setNotice] = useState("");
+  const [done, setDone] = useState(false);
+  const asked = useRef<string[]>([]);
+
+  // 換下一位（隨機配對）或結束（指定邀請）
+  const next = (why: string) => {
+    setInviteId(null);
+    const pool = id === "random" ? (friends ?? []).filter((f) => f.status === "online" && !asked.current.includes(f.id)) : [];
+    const f = pool[Math.floor(Math.random() * pool.length)];
+    if (f) {
+      setNotice(`${why}正在找下一位…`);
+      setLeft(INVITE_TIMEOUT_SECONDS);
+      setFriend(f);
+    } else {
+      setFriend(null);
+      setNotice(why || "目前沒有好友在線。");
+      setDone(true);
+    }
+  };
+
+  // 一開始：決定要邀請誰
+  const started = useRef(false);
+  useEffect(() => {
+    if (!friends || started.current) return;
+    started.current = true;
+    queueMicrotask(() => {
+      if (id === "random") return next("");
+      const f = friends.find((x) => x.id === id);
+      if (f) setFriend(f);
+      else {
+        setNotice("找不到這位好友。");
+        setDone(true);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [friends, id]);
+
+  // 有對象就發出邀請
+  useEffect(() => {
+    if (!friend) return;
+    let cancelled = false;
+    asked.current.push(friend.id);
+    sendInvite(friend.id).then((r) => {
+      if (cancelled) return;
+      if ("id" in r) setInviteId(r.id);
+      else {
+        setFriend(null);
+        setNotice(r.error === "network" ? "連不上網路，請確認網路後再試一次。" : "邀請沒有送出去，請過一下再試。");
+        setDone(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [friend]);
+
+  // 等對方回應
+  useEffect(() => {
+    if (!inviteId || !friend) return;
+    const stop = watchInvite(inviteId, (row) => {
+      if (row.status === "accepted" && row.match_id) {
+        setMatchContext(friend.nickname, true);
+        router.push(`/match/${row.match_id}/camera`);
+      } else if (row.status === "declined" || row.status === "expired") {
+        next(`${friend.nickname} 現在不方便。`);
+      }
+    });
+    // 時間到：取消這次邀請，換下一位或結束
+    const deadline = Date.now() + INVITE_TIMEOUT_SECONDS * 1000;
+    const t = setInterval(() => {
+      const l = Math.ceil((deadline - Date.now()) / 1000);
+      setLeft(l);
+      if (l <= 0) {
+        clearInterval(t);
+        void answerInvite(inviteId, "cancel");
+        next(`${friend.nickname} 沒有回應。`);
+      }
+    }, 1000);
+    return () => {
+      stop();
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inviteId, friend]);
+
+
+  if (done || (!friend && friends)) {
+    return (
+      <PageShell>
+        <PageTitle title={notice || "目前沒有好友在線"} subtitle="稍後再試試看。" />
+        <BigButton href="/" size="main" fullWidth>
+          回首頁
+        </BigButton>
+      </PageShell>
+    );
+  }
+  if (!friend) return <Loading />;
+
+  return (
+    <PageShell>
+      <PageTitle title={`正在邀請 ${friend.nickname}…`} subtitle={notice || "等對方按「接受」。"} />
+      <Card tone="primary">
+        <p className="text-center text-[72px] font-bold text-primary" role="timer">
+          {Math.max(left, 0)}
+        </p>
+        <p className="text-center text-[24px]">秒內沒有回應就會取消</p>
+      </Card>
+      <BigButton
+        size="main"
+        variant="secondary"
+        fullWidth
+        onClick={() => {
+          if (inviteId) void answerInvite(inviteId, "cancel");
+          router.push("/");
+        }}
+      >
+        取消
+      </BigButton>
     </PageShell>
   );
 }

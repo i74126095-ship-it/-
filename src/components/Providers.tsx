@@ -4,8 +4,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { BigButton } from "@/components/ui/BigButton";
 import { ResetTime } from "@/components/ResetTime";
-import type { Friend } from "@/data/demo";
-import { app, cooldownLeftSec, lockUntilNextReset, reachedDailyLimit, rollDay, setMatchContext, ui, useLocked, type Gate } from "@/lib/appState";
+import { app, cooldownLeftSec, lockUntilNextReset, reachedDailyLimit, rollDay, setMatchContext, ui, useLocked, type Gate, type InviteFriend } from "@/lib/appState";
+import { acceptErrorText, answerInvite, startInbox } from "@/lib/invites";
 import { MAX_MATCHES_PER_DAY, INVITE_TIMEOUT_SECONDS } from "@/lib/limits";
 import { setMyStatus, startPresence } from "@/lib/presence";
 import { play, unlockSound } from "@/lib/sound";
@@ -30,6 +30,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <PresenceKeeper />
       <PreMatchModal />
       <InviteOverlay />
+      <NoticeOverlay />
     </>
   );
 }
@@ -40,8 +41,12 @@ function PresenceKeeper() {
   useEffect(() => {
     const supabase = getSupabase();
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => startPresence(data.session?.user.id ?? null));
-    const { data } = supabase.auth.onAuthStateChange((_e, session) => startPresence(session?.user.id ?? null));
+    const start = (id: string | null) => {
+      startPresence(id);
+      void startInbox(id);
+    };
+    supabase.auth.getSession().then(({ data }) => start(data.session?.user.id ?? null));
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => start(session?.user.id ?? null));
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => setMyStatus(locked ? "resting" : "online"), [locked]);
@@ -69,8 +74,25 @@ function InviteOverlay() {
   return invite ? <InviteCard key={invite.id} invite={invite} /> : null;
 }
 
-function InviteCard({ invite }: { invite: Friend }) {
-  const [left, setLeft] = useState(INVITE_TIMEOUT_SECONDS);
+/** 一句話的通知（例如「已經在另一台裝置接受了」） */
+function NoticeOverlay() {
+  const notice = ui.use().notice;
+  if (!notice) return null;
+  return (
+    <Fullscreen label="通知">
+      <p className="text-[32px] font-bold leading-tight">{notice}</p>
+      <BigButton size="main" fullWidth onClick={() => ui.set({ notice: "" })}>
+        好
+      </BigButton>
+    </Fullscreen>
+  );
+}
+
+function InviteCard({ invite }: { invite: InviteFriend }) {
+  // 真的邀請用伺服器的到期時間，所有裝置一起倒數
+  const [left, setLeft] = useState(() =>
+    invite.expiresAt ? Math.max(1, Math.round((invite.expiresAt - Date.now()) / 1000)) : INVITE_TIMEOUT_SECONDS,
+  );
 
   useEffect(() => {
     play("invite");
@@ -106,7 +128,14 @@ function InviteCard({ invite }: { invite: Friend }) {
         >
           接受
         </BigButton>
-        <BigButton variant="secondary" fullWidth onClick={() => ui.set({ incomingInvite: null })}>
+        <BigButton
+          variant="secondary"
+          fullWidth
+          onClick={() => {
+            ui.set({ incomingInvite: null });
+            if (invite.inviteId) void answerInvite(invite.inviteId, "decline");
+          }}
+        >
           現在不方便
         </BigButton>
       </div>
@@ -129,6 +158,7 @@ function GateDialog({ gate }: { gate: NonNullable<Gate> }) {
   const s = app.use();
   const [now, setNow] = useState(() => Date.now());
   const [refused, setRefused] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -201,13 +231,36 @@ function GateDialog({ gate }: { gate: NonNullable<Gate> }) {
     }
   };
 
+  // 真的邀請：先向伺服器「搶」這個邀請，成功才進房間
+  const acceptReal = async (friend: InviteFriend & { inviteId: string }) => {
+    setBusy(true);
+    const r = await answerInvite(friend.inviteId, "accept");
+    setBusy(false);
+    close();
+    if ("error" in r || !r.matchId) {
+      ui.set({ notice: acceptErrorText("error" in r ? r.error : "server") });
+      return;
+    }
+    setMatchContext(friend.nickname, false);
+    router.push(`/match/${r.matchId}/camera`);
+  };
+
   return (
     <Fullscreen label="現在身體狀況">
       <p className="text-[40px] font-bold leading-tight">現在身體狀況如何？</p>
       <p className="text-[24px] text-muted">沒有頭暈、胸悶、喘，也沒有哪裡痛，就選「還可以」。</p>
       <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
-        <BigButton size="main" fullWidth onClick={proceed}>
-          還可以
+        <BigButton
+          size="main"
+          fullWidth
+          disabled={busy}
+          onClick={() => {
+            const f = gate.friend;
+            if (gate.kind === "accept" && f?.inviteId) void acceptReal({ ...f, inviteId: f.inviteId });
+            else proceed();
+          }}
+        >
+          {busy ? "連線中，請稍等…" : "還可以"}
         </BigButton>
         <BigButton
           size="main"
@@ -216,12 +269,21 @@ function GateDialog({ gate }: { gate: NonNullable<Gate> }) {
           onClick={() => {
             lockUntilNextReset();
             setRefused(true);
+            const id = gate.kind === "accept" ? gate.friend?.inviteId : undefined;
+            if (id) void answerInvite(id, "decline"); // 對方會收到「現在不方便」
           }}
         >
           不行了
         </BigButton>
       </div>
-      <BigButton variant="secondary" onClick={close}>
+      <BigButton
+        variant="secondary"
+        onClick={() => {
+          close();
+          const id = gate.kind === "accept" ? gate.friend?.inviteId : undefined;
+          if (id) void answerInvite(id, "decline");
+        }}
+      >
         取消
       </BigButton>
     </Fullscreen>

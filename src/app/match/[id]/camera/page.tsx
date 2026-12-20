@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { BigButton } from "@/components/ui/BigButton";
 import { Card } from "@/components/ui/Card";
 import { PageShell } from "@/components/ui/PageShell";
@@ -17,6 +17,7 @@ const STEPS = [
 /** 鏡頭權限說明；被拒絕時顯示開啟教學 */
 export default function CameraPage() {
   const router = useRouter();
+  const { id } = useParams<{ id: string }>();
   const cam = useCamera();
   const [tried, setTried] = useState(false);
 
@@ -26,16 +27,16 @@ export default function CameraPage() {
     if (ok) {
       // 只是確認可以開，馬上關掉；下一步擺位確認會再開
       cam.stop();
-      router.push("/match/demo/position");
+      router.push(`/match/${id}/position`);
     }
   };
 
   return (
-    <PageShell demo>
+    <PageShell demo={id === "demo"}>
       <PageTitle title="要打開鏡頭囉" subtitle="朋友要看到您，才能幫您看動作對不對。" />
       <Card tone="primary">
         <ul className="list-disc space-y-2 pl-8 text-[28px]">
-          <li>鏡頭只在運動的時候打開。</li>
+          <li>鏡頭和麥克風只在運動的時候打開，這樣才能互相看到、說話。</li>
           <li className="font-bold">不錄影，也不儲存任何影像。</li>
           <li>只有您和這位朋友看得到彼此。</li>
         </ul>

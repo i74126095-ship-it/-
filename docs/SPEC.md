@@ -26,6 +26,7 @@
 
 * 長輩先**加好友**，看得到哪些好友在線上
 * 用**隨機配對**或**邀請好友**兩種方式與一位好友連線
+* 同一個人有好幾台裝置登入時，**每一台都會收到邀請**；只能從一台接受，一台接受後，其他裝置就不能再進這次連線（2026-12-08 定案）
 * 兩人**透過視訊互相看到對方**，輪流**幫對方出題**（指定動作與次數）
 * 由**對方判斷動作是否做正確**，做到一下就給一分
 * 有**排行榜**、連續運動天數與徽章，讓長輩之間互相鼓勵、良性競爭
@@ -40,9 +41,9 @@
 |框架|Next.js（App Router）+ TypeScript||
 |樣式|Tailwind CSS||
 |部署|Vercel|自動 HTTPS（開鏡頭必須有 HTTPS）|
-|視訊|Daily.co（`@daily-co/daily-js`）|內建 TURN，不同網路也能連；房間由伺服器端建立|
+|視訊|瀏覽器內建 WebRTC，兩台直接連線|免費、不用帳號；用 Supabase Realtime Broadcast 交換連線資訊，公開 STUN 找網路位置。沒有 TURN，少數嚴格的網路（部分學校、公司）可能連不上，要先實測。原本規劃 Daily.co，但它要求綁信用卡才能連線，2026-12-20 改用直連|
 |資料庫與即時同步|Supabase|資料庫、Realtime（Presence + Broadcast）|
-|身分|Supabase **Anonymous Sign-ins**|不需密碼；可以用 RLS 保護資料|
+|身分|伺服器建立帳號 + 一次性登入憑證|只輸入暱稱，不收 Email、電話、密碼；換裝置用 6 位數臨時密碼；可以多台裝置同時登入|
 |QR code|`qrcode.react`（產生）、`html5-qrcode`（掃描）||
 |AI 姿勢偵測（選做）|MediaPipe Pose（`@mediapipe/tasks-vision`）|只在瀏覽器端執行，不上傳影像|
 

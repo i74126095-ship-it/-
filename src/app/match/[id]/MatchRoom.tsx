@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { MovePicker } from "@/components/match/MovePicker";
 import { ResetTime } from "@/components/ResetTime";
 import { MovePicture } from "@/components/match/MovePicture";
 import { BigButton } from "@/components/ui/BigButton";
 import { CameraView } from "@/components/ui/CameraView";
+import { RemoteView } from "@/components/ui/RemoteView";
 import { Card } from "@/components/ui/Card";
 import { Loading } from "@/components/ui/Loading";
 import { MOVES, getMove, type Level } from "@/data/moves";
@@ -24,6 +25,7 @@ import { finishMatch } from "@/lib/finishMatch";
 import { play } from "@/lib/sound";
 import { useMounted } from "@/lib/useMounted";
 import { useCamera } from "@/lib/useCamera";
+import { useVideoCall, type CallStatus } from "@/lib/useVideoCall";
 import { repsRange } from "@/components/match/MovePicker";
 
 const STICKERS = ["好棒！", "加油！", "讚啦", "休息一下"];
@@ -35,9 +37,23 @@ export function MatchRoom() {
   return <Room />;
 }
 
+const CALL_TEXT: Record<CallStatus, string> = {
+  joining: "正在連線…",
+  waiting: "等朋友進來…",
+  connected: "",
+  ended: "這場已經結束了",
+  camera_denied: "鏡頭或麥克風被擋住了，請允許後重新整理",
+  no_route: "連不到朋友的裝置。請兩邊都換一個網路（例如手機熱點）再試",
+  error: "連線不順，請重新整理再試一次",
+};
+
 function Room() {
   const router = useRouter();
-  const [{ partner, iInvited }] = useState(getMatchContext);
+  const { id } = useParams<{ id: string }>();
+  const real = id !== "demo";
+  const call = useVideoCall(real ? id : null);
+  const [{ partner: savedPartner, iInvited }] = useState(getMatchContext);
+  const partner = (real && call.partner) || savedPartner;
   const [g, dispatch] = useReducer(reduce, iInvited, initGame);
   const [viewMe, setViewMe] = useState(true); // 示範：看我的畫面，或看對方的畫面
   const [sticker, setSticker] = useState("");
@@ -53,7 +69,7 @@ function Room() {
   const performerLevel: Level = g.pickerIsMe ? 3 : level; // 示範：對方當作可以做所有動作
 
   useEffect(() => {
-    void cam.start();
+    if (!real) void cam.start(); // 真的對戰由視訊通話開鏡頭
     // 只在進入房間時開鏡頭
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -82,8 +98,9 @@ function Room() {
     if (g.phase !== "summary" || finished.current) return;
     finished.current = true;
     finishMatch(g.rounds, partner, g.stoppedToday);
-    router.push("/match/demo/summary");
-  }, [g.phase, g.rounds, g.stoppedToday, partner, router]);
+    if (real) void call.hangUp();
+    router.push(`/match/${id}/summary`);
+  }, [g.phase, g.rounds, g.stoppedToday, partner, router, real, id, call]);
 
   const move = g.moveId ? getMove(g.moveId) : undefined;
   const score = totals(g.rounds);
@@ -113,6 +130,8 @@ function Room() {
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-4 px-4 pt-4">
       {/* 示範用：切換看誰的畫面 */}
+      {!real && (
+        <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-[3px] border-dashed border-line bg-card px-4 py-2">
         <p className="text-[24px] font-bold text-muted">示範：現在看的是</p>
         <div className="flex flex-wrap gap-3">
@@ -128,18 +147,41 @@ function Room() {
         </div>
       </div>
 
+        </>
+      )}
+      {real && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[24px] font-bold">{call.status === "connected" ? `和 ${partner} 連線中` : CALL_TEXT[call.status]}</p>
+          <BigButton
+            variant="secondary"
+            onClick={async () => {
+              await call.hangUp();
+              router.push("/");
+            }}
+          >
+            離開房間
+          </BigButton>
+        </div>
+      )}
+
       <ScoreBar g={g} me={score.me} partner={score.partner} partnerName={partner} />
 
       <div className={`grid gap-4 ${pickWide ? "" : "lg:grid-cols-[3fr_2fr]"}`}>
         <div
           className={`relative w-full overflow-hidden rounded-3xl bg-[#18261f] ${pickWide ? "h-36" : "aspect-video min-h-[260px]"}`}
         >
-          <div className="flex h-full flex-col items-center justify-center gap-1 text-white">
-            <p className="text-[32px] font-bold">{otherName}</p>
-            <p className="text-[24px] opacity-80">對方的畫面（示範）</p>
-          </div>
+          {real && call.remote ? (
+            <RemoteView stream={call.remote} className="absolute inset-0 h-full w-full" />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-1 text-white">
+              <p className="text-[32px] font-bold">{otherName}</p>
+              <p className="text-[24px] opacity-80">{real ? CALL_TEXT[call.status] || "對方沒有開鏡頭" : "對方的畫面（示範）"}</p>
+            </div>
+          )}
           <div className="absolute bottom-3 right-3 h-[120px] w-[160px] overflow-hidden rounded-2xl border-[3px] border-white bg-black">
-            {viewMe && cam.status === "on" ? (
+            {real && call.local ? (
+              <CameraView stream={call.local} className="h-full w-full" />
+            ) : !real && viewMe && cam.status === "on" ? (
               <CameraView stream={cam.stream} className="h-full w-full" />
             ) : (
               <p className="flex h-full items-center justify-center px-2 text-center text-[24px] text-white">{selfName}</p>

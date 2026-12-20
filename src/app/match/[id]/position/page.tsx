@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { PositionGuide } from "@/components/match/PositionGuide";
 import { BigButton } from "@/components/ui/BigButton";
 import { CameraView } from "@/components/ui/CameraView";
@@ -14,6 +14,7 @@ import { useCamera } from "@/lib/useCamera";
 /** 擺位確認：鏡頭預覽 + 引導框，由使用者自己確認站好了 */
 export default function PositionPage() {
   const router = useRouter();
+  const { id } = useParams<{ id: string }>();
   const cam = useCamera();
   const level = (app.use().level || 1) as 1 | 2 | 3;
   const checks =
@@ -30,7 +31,7 @@ export default function PositionPage() {
 
   const all = checks.every((_, i) => done[i]);
   return (
-    <PageShell demo wide>
+    <PageShell demo={id === "demo"} wide>
       <PageTitle
         title="請站到框裡"
         subtitle={level === 1 ? "坐在椅子上，讓朋友看到您的上半身和膝蓋。" : "站在椅子旁邊，手扶著椅背，讓朋友看到您的全身。"}
@@ -48,7 +49,7 @@ export default function PositionPage() {
                 {cam.status === "asking" || cam.status === "idle" ? "正在開鏡頭…" : "鏡頭沒有打開"}
               </p>
               {(cam.status === "denied" || cam.status === "error" || cam.status === "unsupported") && (
-                <BigButton href="/match/demo/camera" variant="secondary">
+                <BigButton href={`/match/${id}/camera`} variant="secondary">
                   回去設定鏡頭
                 </BigButton>
               )}
@@ -76,7 +77,7 @@ export default function PositionPage() {
               ))}
             </div>
           </Card>
-          <BigButton size="main" fullWidth disabled={!all} onClick={() => router.push("/match/demo")}>
+          <BigButton size="main" fullWidth disabled={!all} onClick={() => router.push(`/match/${id}`)}>
             我站好了
           </BigButton>
           {!all && <p className="text-[24px] text-muted">每一項都確認後，才能按「我站好了」。</p>}

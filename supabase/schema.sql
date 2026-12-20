@@ -285,3 +285,6 @@ revoke all on public.pair_codes from anon, authenticated;
 alter table public.auth_attempts drop constraint if exists auth_attempts_kind_check;
 alter table public.auth_attempts add constraint auth_attempts_kind_check
   check (kind in ('register', 'pair_fail', 'friend_fail'));
+
+-- 邀請被接受後，記下建立的對戰，發出邀請的人才知道要進哪個房間
+alter table public.invitations add column if not exists match_id uuid references public.matches (id) on delete set null;

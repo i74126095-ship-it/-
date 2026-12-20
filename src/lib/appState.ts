@@ -89,10 +89,13 @@ export function cooldownLeftSec(s: AppState, now = Date.now()) {
 export const reachedDailyLimit = (s: AppState) => s.matchesToday >= MAX_MATCHES_PER_DAY;
 
 // ── 暫時狀態（不存檔）：收到邀請、配對前檢查 ──
-export type Gate = { kind: "direct" | "random" | "accept"; friend?: Friend } | null;
-export const ui = createStore<{ incomingInvite: Friend | null; gate: Gate }>({
+/** 邀請裡的好友：多帶邀請編號與到期時間（示範版沒有） */
+export type InviteFriend = Friend & { inviteId?: string; expiresAt?: number };
+export type Gate = { kind: "direct" | "random" | "accept"; friend?: InviteFriend } | null;
+export const ui = createStore<{ incomingInvite: InviteFriend | null; gate: Gate; notice: string }>({
   incomingInvite: null,
   gate: null,
+  notice: "",
 });
 
 /** 在 sessionStorage 記錄「這次打開網站已經回答過身體狀況」 */
