@@ -9,9 +9,9 @@ import { Loading } from "@/components/ui/Loading";
 import { NumberPad } from "@/components/ui/NumberPad";
 import { PageShell } from "@/components/ui/PageShell";
 import { PageTitle } from "@/components/ui/PageTitle";
-import { DEMO_FRIENDS, type Friend } from "@/data/demo";
-import { app } from "@/lib/appState";
-import { useProfile } from "@/lib/useProfile";
+import type { Friend } from "@/data/demo";
+import { addFriend, findErrorText, findFriend } from "@/lib/friends";
+import { isPreview, useProfile } from "@/lib/useProfile";
 
 /** 加好友：用大數字鍵盤輸入好友碼（或掃 QR code），找到人之後先確認名字再加 */
 export function AddFriend() {
@@ -23,30 +23,43 @@ export function AddFriend() {
   const [found, setFound] = useState<Friend | null>(null);
   const [added, setAdded] = useState<Friend | null>(null);
   const [scanning, setScanning] = useState(false);
-  const extra = app.use().extraFriends;
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (state.status === "no-identity") router.replace("/welcome");
   }, [state.status, router]);
 
-  // 找人（示範：任何其他 6 位數都當成新朋友；接上資料庫後會真的查詢）
+  // 找人：先讓長輩確認名字，再真的加
   const find = useCallback(
-    (digits: string) => {
-      if (state.status !== "ready") return;
-      if (digits === state.profile.friend_code) return setError("這是您自己的號碼。請輸入朋友的好友碼。");
-      if ([...DEMO_FRIENDS, ...extra].some((f) => f.code === digits)) return setError("這位已經是您的好友了。");
-      if (digits === "000000") return setError("找不到這組號碼。請朋友再把好友碼念一次。");
+    async (digits: string) => {
+      if (state.status !== "ready" || busy) return;
+      setBusy(true);
+      const r = await findFriend(digits, state.profile.friend_code);
+      setBusy(false);
+      if (!r.ok) return setError(findErrorText(r));
       setError("");
-      setFound({ id: `new-${digits}`, nickname: `新朋友 ${digits.slice(-3)}`, status: "online", code: digits });
+      setFound(r.friend);
     },
-    [state, extra],
+    [state, busy],
   );
+
+  const confirmAdd = async (friend: Friend) => {
+    if (busy) return;
+    setBusy(true);
+    const r = await addFriend(friend);
+    setBusy(false);
+    if (!r.ok) {
+      setFound(null);
+      return setError(findErrorText(r));
+    }
+    setAdded(r.friend);
+  };
 
   if (state.status !== "ready") return <Loading />;
 
   if (added) {
     return (
-      <PageShell demo>
+      <PageShell demo={isPreview}>
         <PageTitle title="加好友成功" subtitle={`${added.nickname} 已經是您的好友了。`} />
         <BigButton href="/" size="main" fullWidth>
           回首頁
@@ -60,7 +73,7 @@ export function AddFriend() {
 
   if (found) {
     return (
-      <PageShell demo>
+      <PageShell demo={isPreview}>
         <PageTitle title="找到了" subtitle="請看看是不是這位朋友。" />
         <Card tone="primary">
           <p className="text-center text-[40px] font-bold">{found.nickname}</p>
@@ -69,12 +82,10 @@ export function AddFriend() {
         <BigButton
           size="main"
           fullWidth
-          onClick={() => {
-            app.set((s) => ({ extraFriends: [...s.extraFriends, found] }));
-            setAdded(found);
-          }}
+          disabled={busy}
+          onClick={() => confirmAdd(found)}
         >
-          對，加為好友
+          {busy ? "加入中，請稍等…" : "對，加為好友"}
         </BigButton>
         <BigButton variant="secondary" fullWidth onClick={() => { setFound(null); setCode(""); }}>
           不是，重打
@@ -84,7 +95,7 @@ export function AddFriend() {
   }
 
   return (
-    <PageShell demo compact backHref="/">
+    <PageShell demo={isPreview} compact backHref="/">
       <PageTitle title="加好友" subtitle="請朋友把好友碼念給您，用下面的數字鍵輸入。" />
       {scanning ? (
         <Card>
@@ -105,8 +116,8 @@ export function AddFriend() {
               ⚠ {error}
             </p>
           )}
-          <BigButton size="main" fullWidth disabled={code.length < 6} onClick={() => find(code)}>
-            找這位朋友
+          <BigButton size="main" fullWidth disabled={code.length < 6 || busy} onClick={() => find(code)}>
+            {busy ? "查詢中，請稍等…" : "找這位朋友"}
           </BigButton>
           <BigButton variant="friend" fullWidth onClick={() => setScanning(true)}>
             掃 QR code

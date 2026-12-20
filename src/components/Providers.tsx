@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { BigButton } from "@/components/ui/BigButton";
 import { ResetTime } from "@/components/ResetTime";
 import type { Friend } from "@/data/demo";
-import { app, cooldownLeftSec, lockUntilNextReset, reachedDailyLimit, rollDay, setMatchContext, ui, type Gate } from "@/lib/appState";
+import { app, cooldownLeftSec, lockUntilNextReset, reachedDailyLimit, rollDay, setMatchContext, ui, useLocked, type Gate } from "@/lib/appState";
 import { MAX_MATCHES_PER_DAY, INVITE_TIMEOUT_SECONDS } from "@/lib/limits";
+import { setMyStatus, startPresence } from "@/lib/presence";
 import { play, unlockSound } from "@/lib/sound";
+import { getSupabase } from "@/lib/supabase/client";
 
 /** 整站共用：日期換了歸零、收到邀請的全螢幕通知、配對前檢查 */
 export function Providers({ children }: { children: ReactNode }) {
@@ -25,10 +27,25 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
+      <PresenceKeeper />
       <PreMatchModal />
       <InviteOverlay />
     </>
   );
+}
+
+/** 登入後讓好友看到「在線」；休息中就顯示「休息中」 */
+function PresenceKeeper() {
+  const locked = useLocked();
+  useEffect(() => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => startPresence(data.session?.user.id ?? null));
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => startPresence(session?.user.id ?? null));
+    return () => data.subscription.unsubscribe();
+  }, []);
+  useEffect(() => setMyStatus(locked ? "resting" : "online"), [locked]);
+  return null;
 }
 
 function Fullscreen({ children, label }: { children: ReactNode; label: string }) {

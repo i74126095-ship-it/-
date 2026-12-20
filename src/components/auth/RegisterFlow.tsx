@@ -6,8 +6,8 @@ import { BigButton } from "@/components/ui/BigButton";
 import { BigInput } from "@/components/ui/BigInput";
 import { PageTitle } from "@/components/ui/PageTitle";
 import type { Friend } from "@/data/demo";
-import { app } from "@/lib/appState";
 import { authErrorText, registerAccount } from "@/lib/auth";
+import { addFriend } from "@/lib/friends";
 
 /** 第一次使用：只要輸入暱稱，不用設密碼。從朋友的邀請連結進來時，完成後自動成為好友。 */
 export function RegisterFlow({ inviter }: { inviter?: Friend }) {
@@ -27,7 +27,8 @@ export function RegisterFlow({ inviter }: { inviter?: Friend }) {
       setBusy(false);
       return setError(authErrorText(r.error));
     }
-    if (inviter) app.set((s) => ({ extraFriends: [...s.extraFriends, inviter] }));
+    // 從邀請連結進來：註冊完自動和邀請人成為好友（失敗也不擋註冊，之後可以再用好友碼加）
+    if (inviter?.code) await addFriend(inviter);
     router.push("/welcome/code");
   };
 

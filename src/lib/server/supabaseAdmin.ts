@@ -34,7 +34,7 @@ export function ipHash(request: Request): string {
 }
 
 /** 這個 IP 在最近 windowSec 秒內某種嘗試的次數，以及最早一次的時間 */
-export async function recentAttempts(db: SupabaseClient, kind: "register" | "pair_fail", ip: string, windowSec: number) {
+export async function recentAttempts(db: SupabaseClient, kind: AttemptKind, ip: string, windowSec: number) {
   const since = new Date(Date.now() - windowSec * 1000).toISOString();
   const { data, error } = await db
     .from("auth_attempts")
@@ -47,7 +47,7 @@ export async function recentAttempts(db: SupabaseClient, kind: "register" | "pai
   return { count: data.length, oldest: data[0] ? Date.parse(data[0].created_at as string) : null };
 }
 
-export async function recordAttempt(db: SupabaseClient, kind: "register" | "pair_fail", ip: string) {
+export async function recordAttempt(db: SupabaseClient, kind: AttemptKind, ip: string) {
   const { error } = await db.from("auth_attempts").insert({ kind, ip_hash: ip });
   if (error) throw error;
 }
@@ -70,5 +70,7 @@ export async function userFromRequest(db: SupabaseClient, request: Request) {
   if (error || !data.user) return null;
   return data.user;
 }
+
+export type AttemptKind = "register" | "pair_fail" | "friend_fail";
 
 export const json = (body: unknown, status = 200) => Response.json(body, { status });

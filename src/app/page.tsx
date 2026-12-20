@@ -9,9 +9,10 @@ import { Loading } from "@/components/ui/Loading";
 import { PageShell } from "@/components/ui/PageShell";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { StatusTag } from "@/components/ui/StatusTag";
-import { BADGES, DEMO_FRIENDS, type Friend } from "@/data/demo";
+import { BADGES, type Friend } from "@/data/demo";
 import { app, feelingAsked, reachedDailyLimit, ui, useLocked } from "@/lib/appState";
 import { MAX_MATCHES_PER_DAY } from "@/lib/limits";
+import { useFriends } from "@/lib/friends";
 import { unlockSound } from "@/lib/sound";
 import { useProfile } from "@/lib/useProfile";
 
@@ -33,6 +34,7 @@ export default function HomePage() {
   const router = useRouter();
   const s = app.use();
   const locked = useLocked();
+  const { friends: friendList } = useFriends();
 
   useEffect(() => {
     if (state.status === "no-identity") router.replace("/welcome");
@@ -53,7 +55,7 @@ export default function HomePage() {
 
   const resting = locked;
   const limitReached = reachedDailyLimit(s);
-  const friends: Friend[] = [...DEMO_FRIENDS, ...s.extraFriends];
+  const friends: Friend[] = friendList ?? [];
   const onlineFriends = friends.filter((f) => f.status === "online");
   const startMatch = (kind: "direct" | "random", friend?: Friend) => {
     unlockSound();
@@ -84,6 +86,10 @@ export default function HomePage() {
 
           <Card>
             <h2 className="mb-4 text-[32px] font-bold">我的好友</h2>
+            {friendList === null && <p className="text-[24px] text-muted">載入中…</p>}
+            {friendList?.length === 0 && (
+              <p className="text-[24px] text-muted">還沒有好友。按下面的「加好友」，輸入朋友的好友碼。</p>
+            )}
             <ul className="flex flex-col divide-y-2 divide-line">
               {friends.map((f) => (
                 <li key={f.id} className="flex flex-wrap items-center justify-between gap-4 py-4">

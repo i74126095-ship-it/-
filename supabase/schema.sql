@@ -280,3 +280,8 @@ create index if not exists auth_attempts_lookup_idx on public.auth_attempts (kin
 alter table public.auth_attempts enable row level security;  -- 沒有任何 policy：只有 service role 能用
 revoke all on public.auth_attempts from anon, authenticated;
 revoke all on public.pair_codes from anon, authenticated;
+
+-- 加好友：查錯好友碼的次數也記在 auth_attempts（kind = 'friend_fail'）
+alter table public.auth_attempts drop constraint if exists auth_attempts_kind_check;
+alter table public.auth_attempts add constraint auth_attempts_kind_check
+  check (kind in ('register', 'pair_fail', 'friend_fail'));
