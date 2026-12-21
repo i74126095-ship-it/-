@@ -55,7 +55,15 @@ export function useVideoCall(matchId: string | null) {
       pending = [];
       setRemote(null);
       const p = new RTCPeerConnection({ iceServers, iceTransportPolicy: relayOnly ? "relay" : "all" });
-      media?.getTracks().forEach((t) => p.addTrack(t, media!));
+      media?.getTracks().forEach((t) => {
+        const sender = p.addTrack(t, media!);
+        // 影像最多約 500 kbps：長輩運動看得清楚就好，也省下轉接伺服器的免費流量
+        if (t.kind === "video") {
+          const params = sender.getParameters();
+          params.encodings = [{ ...(params.encodings?.[0] ?? {}), maxBitrate: 500_000 }];
+          void sender.setParameters(params).catch(() => {});
+        }
+      });
       p.ontrack = (e) => !gone && setRemote(e.streams[0] ?? new MediaStream([e.track]));
       p.onicecandidate = (e) => e.candidate && send({ type: "ice", from: me, candidate: e.candidate.toJSON() });
       p.onconnectionstatechange = () => {
