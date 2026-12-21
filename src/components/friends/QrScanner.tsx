@@ -20,7 +20,7 @@ export function QrScanner({ onCode, onClose }: { onCode: (code: string) => void;
           { fps: 10, qrbox: { width: 240, height: 240 } },
           (text) => {
             if (done.current) return;
-            // 掃到的是 https://…/friends/add?code=123456，或單純 6 位數字
+            // 掃到的是 https://…/join?code=123456（舊版是 /friends/add?code=），或單純 6 位數字
             const m = text.match(/code=(\d{6})/) ?? text.match(/^(\d{6})$/);
             if (m) {
               done.current = true;

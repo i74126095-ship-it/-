@@ -12,7 +12,7 @@ import { StatusTag } from "@/components/ui/StatusTag";
 import { BADGES, type Friend } from "@/data/demo";
 import { app, feelingAsked, reachedDailyLimit, ui, useLocked } from "@/lib/appState";
 import { MAX_MATCHES_PER_DAY } from "@/lib/limits";
-import { useFriends } from "@/lib/friends";
+import { takePendingFriend, useFriends } from "@/lib/friends";
 import { unlockSound } from "@/lib/sound";
 import { useProfile } from "@/lib/useProfile";
 
@@ -40,6 +40,10 @@ export default function HomePage() {
     if (state.status === "no-identity") router.replace("/welcome");
     // 每次打開網站，先問「今天身體狀況如何？」
     else if (state.status === "ready" && !feelingAsked()) router.replace("/check");
+    else if (state.status === "ready") {
+      const pending = takePendingFriend();
+      if (pending) router.push(`/join?code=${pending}`);
+    }
     // s.dayKey 改變 = 早上 5:00 換天了，要重新問身體狀況
   }, [state.status, router, s.dayKey]);
 

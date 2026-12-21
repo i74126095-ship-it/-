@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { QrScanner } from "@/components/friends/QrScanner";
 import { BigButton } from "@/components/ui/BigButton";
@@ -25,9 +25,11 @@ export function AddFriend() {
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const fromLink = (params.get("code") ?? "").replace(/\D/g, "").slice(0, 6);
   useEffect(() => {
-    if (state.status === "no-identity") router.replace("/welcome");
-  }, [state.status, router]);
+    if (state.status !== "no-identity") return;
+    router.replace(fromLink.length === 6 ? `/join?code=${fromLink}` : "/welcome");
+  }, [state.status, router, fromLink]);
 
   // 找人：先讓長輩確認名字，再真的加
   const find = useCallback(
@@ -54,6 +56,14 @@ export function AddFriend() {
     }
     setAdded(r.friend);
   };
+
+  // 從連結或 QR code 帶著好友碼進來：直接查，畫面跳到「找到了，是不是這位？」
+  const autoFound = useRef(false);
+  useEffect(() => {
+    if (state.status !== "ready" || autoFound.current || fromLink.length !== 6) return;
+    autoFound.current = true;
+    queueMicrotask(() => void find(fromLink));
+  }, [state.status, fromLink, find]);
 
   if (state.status !== "ready") return <Loading />;
 

@@ -9,7 +9,7 @@ import { Loading } from "@/components/ui/Loading";
 import { PageShell } from "@/components/ui/PageShell";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { DEMO_FRIENDS, type Friend } from "@/data/demo";
-import { addFriend, findErrorText, findFriend } from "@/lib/friends";
+import { addFriend, findErrorText, findFriend, rememberPendingFriend } from "@/lib/friends";
 import { isPreview, useProfile } from "@/lib/useProfile";
 
 /** 朋友傳來的邀請連結（例如 LINE）：沒註冊就先註冊，完成後自動成為好友 */
@@ -84,6 +84,21 @@ export function Join() {
   return (
     <PageShell compact>
       <RegisterFlow inviter={placeholder} />
+      {!isPreview && code.length === 6 && (
+        <div className="flex flex-col gap-3 border-t-2 border-line pt-6">
+          <p className="text-[24px] text-muted">已經在別的手機或平板用過這個網站了嗎？</p>
+          <BigButton
+            variant="secondary"
+            fullWidth
+            onClick={() => {
+              rememberPendingFriend(code);
+              router.push("/welcome/login");
+            }}
+          >
+            我已經在別的裝置用過了
+          </BigButton>
+        </div>
+      )}
     </PageShell>
   );
 }

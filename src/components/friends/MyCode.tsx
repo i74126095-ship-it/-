@@ -10,7 +10,7 @@ function formatCode(code: string) {
 
 /** 我的好友碼：6 位數字 + QR code */
 export function MyCode({ profile }: { profile: Profile }) {
-  const link = `${window.location.origin}/friends/add?code=${profile.friend_code}`;
+  const link = `${window.location.origin}/join?code=${profile.friend_code}`;
   return (
     <section className="flex flex-col items-center gap-6 rounded-3xl border-[3px] border-line bg-card p-8">
       <p className="text-[28px]">{profile.nickname}，這是您的好友碼</p>

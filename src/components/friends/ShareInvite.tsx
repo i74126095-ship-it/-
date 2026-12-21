@@ -8,7 +8,8 @@ import type { Profile } from "@/types";
 /** 把邀請連結傳給朋友（LINE、簡訊都可以）。朋友點開連結，設好密碼就自動成為好友。 */
 export function ShareInvite({ profile }: { profile: Profile }) {
   const [msg, setMsg] = useState("");
-  const link = `${window.location.origin}/join?code=${profile.friend_code}`;
+  // openExternalBrowser=1：在 LINE 裡點開時，改用手機平常的瀏覽器（Safari / Chrome），才會是已登入的狀態
+  const link = `${window.location.origin}/join?code=${profile.friend_code}&openExternalBrowser=1`;
   const text = `${profile.nickname} 邀請您一起來運動！點這個連結就可以加我為好友：`;
 
   const share = async () => {

@@ -125,3 +125,22 @@ export function useFriends(): { friends: Friend[] | null; reload: () => void } {
     .sort((a, b) => order[a.status] - order[b.status]);
   return { friends, reload };
 }
+
+// 還沒登入就點了朋友的連結：先記住好友碼，登入（輸入臨時密碼）後回首頁時接著加
+const PENDING = "senior-pending-friend";
+export function rememberPendingFriend(code: string) {
+  try {
+    window.sessionStorage.setItem(PENDING, code);
+  } catch {
+    /* ignore */
+  }
+}
+export function takePendingFriend(): string | null {
+  try {
+    const c = window.sessionStorage.getItem(PENDING);
+    window.sessionStorage.removeItem(PENDING);
+    return c && /^[0-9]{6}$/.test(c) ? c : null;
+  } catch {
+    return null;
+  }
+}

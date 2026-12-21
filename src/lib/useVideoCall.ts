@@ -11,7 +11,7 @@ import { getSupabase } from "@/lib/supabase/client";
 export type CallStatus = "joining" | "waiting" | "connected" | "ended" | "camera_denied" | "no_route" | "error";
 
 // 免費的公開 STUN 伺服器：幫兩台裝置找到彼此的網路位置
-const ICE_SERVERS: RTCIceServer[] = [
+const STUN_SERVERS: RTCIceServer[] = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
 ];
 
@@ -43,6 +43,9 @@ export function useVideoCall(matchId: string | null) {
     let isCaller = false;
     let pending: RTCIceCandidateInit[] = [];
     let noRouteTimer: ReturnType<typeof setTimeout> | null = null;
+    let iceServers: RTCIceServer[] = STUN_SERVERS;
+    // 網址加 ?relay=1：強制只走轉接伺服器（測試用）
+    const relayOnly = new URLSearchParams(window.location.search).get("relay") === "1";
 
     const send = (msg: Signal) => void channel?.send({ type: "broadcast", event: "signal", payload: msg });
 
@@ -51,7 +54,7 @@ export function useVideoCall(matchId: string | null) {
       pc?.close();
       pending = [];
       setRemote(null);
-      const p = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const p = new RTCPeerConnection({ iceServers, iceTransportPolicy: relayOnly ? "relay" : "all" });
       media?.getTracks().forEach((t) => p.addTrack(t, media!));
       p.ontrack = (e) => !gone && setRemote(e.streams[0] ?? new MediaStream([e.track]));
       p.onicecandidate = (e) => e.candidate && send({ type: "ice", from: me, candidate: e.candidate.toJSON() });
@@ -146,6 +149,14 @@ export function useVideoCall(matchId: string | null) {
         const partnerId = isCaller ? match.player_b : match.player_a;
         const { data: p } = await supabase.from("profiles").select("nickname").eq("id", partnerId).maybeSingle();
         if (p && !gone) setPartner(p.nickname as string);
+
+        // 不同網路時用的轉接伺服器（拿不到就只用直連）
+        try {
+          const t = await authedPost<{ iceServers: RTCIceServer[] }>("/api/turn", {});
+          if (t.ok && t.data.iceServers?.length) iceServers = [...STUN_SERVERS, ...t.data.iceServers];
+        } catch {
+          /* 只用直連 */
+        }
 
         try {
           media = await navigator.mediaDevices.getUserMedia({

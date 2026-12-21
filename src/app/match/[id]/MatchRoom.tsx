@@ -170,7 +170,7 @@ function Room() {
         <div
           className={`relative w-full overflow-hidden rounded-3xl bg-[#18261f] ${pickWide ? "h-36" : "aspect-video min-h-[260px]"}`}
         >
-          {real && call.remote ? (
+          {real && call.remote && call.status === "connected" ? (
             <RemoteView stream={call.remote} className="absolute inset-0 h-full w-full" />
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-1 text-white">
